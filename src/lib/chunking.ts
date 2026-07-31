@@ -1,7 +1,19 @@
 import type { Chunk } from '../types';
 
+/**
+ * Unvalidated heuristic defaults (no formal sensitivity analysis, unlike
+ * RELEVANCE_THRESHOLD in llm.ts, which has a documented calibration table in
+ * research.md). Chosen to keep each chunk roughly paragraph-to-page sized —
+ * large enough to give the embedding model real semantic context, small enough
+ * to keep multiple chunks within a 1B-parameter LLM's usable prompt budget.
+ * Revisit together if the embedding model or typical note length changes.
+ */
 const MAX_CHUNK_WORDS = 220;
+/** Trailing words carried into the next chunk so a fact split across a chunk
+ * boundary is still retrievable from either side. */
 const OVERLAP_WORDS = 20;
+/** Chunks shorter than this (e.g. a stray heading) get merged into the
+ * previous chunk rather than kept as a near-empty standalone chunk. */
 const MIN_CHUNK_WORDS = 5;
 
 /**
@@ -165,7 +177,12 @@ export function chunkText(rawText: string, noteId: string, sourceLabel = ''): Ch
 
   const flush = () => {
     if (currentUnits.length === 0) return;
-    // Prepend overlap from the previous chunk to provide semantic context without data duplication
+    // Prepend overlap from the previous chunk to provide semantic context without data duplication.
+    // Note: startOffset/endOffset below intentionally describe only this chunk's own (non-overlap)
+    // units, not the prepended overlap text — so `text.length` can exceed `endOffset - startOffset`
+    // for any chunk after the first. Nothing currently slices the original text using these offsets
+    // (they're only used for chunk identity/ordering), but a future "jump to source" feature would
+    // need to account for this before treating [startOffset, endOffset) as an exact substring range.
     const text = (overlapPrefix ? overlapPrefix + ' ' : '') + currentUnits.map((u) => u.text).join(' ');
     chunks.push({
       id: crypto.randomUUID(),

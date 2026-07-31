@@ -31,7 +31,7 @@ export default function ChatMessage({ questionText, answer, sourceChunks }: Chat
         <span style={{ color: 'var(--accent)' }}>{'> '}</span>
         {questionText}
       </div>
-      <div style={{ marginTop: 'var(--space-2)', color: 'var(--text-primary)' }}>
+      <div style={{ marginTop: 'var(--space-2)', color: 'var(--text-primary)' }} aria-live="polite" aria-atomic="true">
         <span style={{ color: prefixColor }}>{'» '}</span>
         {isNoMatch ? (
           <span style={{ color: 'var(--text-muted)' }}>no relevant notes found for that question</span>

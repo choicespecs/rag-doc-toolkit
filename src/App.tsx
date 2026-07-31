@@ -8,7 +8,7 @@ import EmptyState from './components/EmptyState';
 import { chunkText } from './lib/chunking';
 import { embedChunks, embedText, loadEmbeddingModel } from './lib/embeddings';
 import { generateAnswer, loadGenerationModel } from './lib/llm';
-import { addChunks, getChunks, search } from './lib/vectorStore';
+import { addChunks, clear, getChunks, search } from './lib/vectorStore';
 import type { Answer, Chunk, DocumentSummary, Question } from './types';
 
 /**
@@ -105,6 +105,18 @@ export default function App() {
   };
 
   /**
+   * Resets the session: clears the vector store, ingested documents, and chat history,
+   * so the user can start over without a full page reload (and without re-downloading
+   * the already-cached models).
+   */
+  const handleStartOver = () => {
+    clear();
+    setDocuments([]);
+    setTurns([]);
+    pasteCount.current = 0;
+  };
+
+  /**
    * Handles user question: embeds it, searches for relevant chunks,
    * generates an answer, and appends the Q&A turn to the conversation.
    * Streams partial answer text as it arrives from the generation model.
@@ -167,7 +179,7 @@ export default function App() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Header />
+      <Header canStartOver={documents.length > 0 || turns.length > 0} onStartOver={handleStartOver} />
       <ModelLoader
         embeddingProgress={embeddingProgress}
         embeddingDone={embeddingDone}

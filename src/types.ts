@@ -19,8 +19,11 @@ export interface DocumentSummary {
  * @property sourceLabel - Display label from the parent document (filename, etc.)
  * @property text - Chunk text content, possibly with overlap prefix from adjacent chunks
  * @property embedding - L2-normalized feature vector for semantic search (optional until embedded)
- * @property startOffset - Byte offset in original document where this chunk's primary content starts
- * @property endOffset - Byte offset in original document where this chunk's primary content ends
+ * @property startOffset - Byte offset in original document where this chunk's own (non-overlap)
+ *   content starts. NOT adjusted for the overlap prefix that may be prepended to `text` — so
+ *   `text.length` can exceed `endOffset - startOffset`. Only used for chunk identity/ordering
+ *   today, not for slicing back into the original text.
+ * @property endOffset - Byte offset in original document where this chunk's own content ends
  */
 export interface Chunk {
   id: string;

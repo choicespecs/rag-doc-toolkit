@@ -1,5 +1,12 @@
 import type { Chunk, ScoredChunk } from '../types';
 
+/**
+ * Unvalidated default, not empirically tuned like RELEVANCE_THRESHOLD in llm.ts.
+ * Bounds how many chunks get concatenated into the LLM prompt — kept small to keep
+ * generation latency and context-window usage predictable for a 1B-parameter local
+ * model, regardless of how many chunks are in the store. Revisit if the generation
+ * model or typical prompt length changes materially.
+ */
 const DEFAULT_K = 4;
 
 let store: Chunk[] = [];

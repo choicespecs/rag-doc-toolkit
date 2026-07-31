@@ -114,3 +114,10 @@ button {
 .cursor-blink {
   animation: blink 1s step-end infinite;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor-blink {
+    animation: none;
+    opacity: 1;
+  }
+}

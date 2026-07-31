@@ -1,8 +1,18 @@
 /**
- * Application header with title and version.
- * Displays app name and version number.
+ * Props for Header component.
+ * @property canStartOver - Whether there's any ingested content or conversation to clear
+ * @property onStartOver - Callback to reset all documents, chat history, and the vector store
  */
-export default function Header() {
+interface HeaderProps {
+  canStartOver: boolean;
+  onStartOver: () => void;
+}
+
+/**
+ * Application header with title, version, and a "start over" control.
+ * The start-over button only appears once there's actually something to clear.
+ */
+export default function Header({ canStartOver, onStartOver }: HeaderProps) {
   return (
     <header
       style={{
@@ -14,7 +24,14 @@ export default function Header() {
       }}
     >
       <span style={{ fontSize: 'var(--text-xl)', fontWeight: 700 }}>rag-doc-toolkit</span>
-      <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-dim)' }}>v0.1</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
+        {canStartOver && (
+          <button type="button" onClick={onStartOver} style={{ fontSize: 'var(--text-xs)' }}>
+            ↺ start over
+          </button>
+        )}
+        <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-dim)' }}>v0.1</span>
+      </div>
     </header>
   );
 }

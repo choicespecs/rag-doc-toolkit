@@ -8,11 +8,18 @@
       Defense-in-depth CSP. Origins beyond 'self' are the model-weight/runtime CDNs that
       Transformers.js and WebLLM fetch from internally (see docs/SECURITY.md §8, issue 4).
       GitHub Pages doesn't support custom HTTP headers, so a <meta> tag is the only channel.
+
+      style-src 'unsafe-inline' is required because Vite's dev server injects CSS via
+      inline <style> tags (the production build instead extracts a real .css file, which
+      'self' alone covers — this only matters for `npm run dev`). The app itself never
+      renders user- or model-derived content as raw HTML/CSS (no dangerouslySetInnerHTML,
+      no innerHTML), so there's no injection vector for this to actually enable.
     -->
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self';
         script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net;
+        style-src 'self' 'unsafe-inline';
         connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net https://raw.githubusercontent.com;
         worker-src 'self' blob:;
         img-src 'self' data:;
