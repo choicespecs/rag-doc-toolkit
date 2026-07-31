@@ -60,6 +60,7 @@ The rag-doc-toolkit is a client-side React application with a two-pane layout (n
 
 ### Documentation
 
+- **[docs/RAG_OVERVIEW.md](docs/RAG_OVERVIEW.md)** — What RAG is and how the chunking → embedding → vector store → retrieval → augmentation → generation pipeline works in general, mapped to this project's specific implementation of each stage.
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — System overview, 12-component breakdown, two-pane layout (notes sidebar + chat), tech stack, directory structure, configuration, and external integrations.
 - **[docs/FLOW.md](docs/FLOW.md)** — Data flow, 5 request lifecycles (bootstrap, file upload, paste, ask-question, start-over), 6 data models, 4 async flows with streaming, AnswerStatus error state, and error propagation.
 - **[docs/DESIGN.md](docs/DESIGN.md)** — 15 architectural decisions (including two-pane layout rationale, file/paste UX design, error handling, and CSP hardening), 9 recurring patterns, 9 technical debt items, and constraint-driven choices.
