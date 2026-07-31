@@ -37,10 +37,12 @@ export default function App() {
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [ingestError, setIngestError] = useState<string | null>(null);
   const pasteCount = useRef(0);
   const loadStarted = useRef(false);
 
-  // Load both embedding and generation models on mount, update progress callbacks
+  // Load both embedding and generation models on mount, update progress callbacks.
+  // useRef guard prevents double-loading in StrictMode (React 18 runs effects twice in dev).
   useEffect(() => {
     if (loadStarted.current) return;
     loadStarted.current = true;
@@ -83,24 +85,43 @@ export default function App() {
 
   /**
    * Handles pasted note text. Assigns a label incrementing on repeat pastes
-   * (e.g., "pasted note", "pasted note 2", ...).
+   * (e.g., "pasted note", "pasted note 2", ...). A failure (e.g. a transient
+   * embedding error) is caught and surfaced via `ingestError` rather than left
+   * as an unhandled rejection.
    *
    * @param rawText - Text from the paste textarea
    */
   const handleProcessPaste = async (rawText: string) => {
     pasteCount.current += 1;
     const label = pasteCount.current === 1 ? 'pasted note' : `pasted note ${pasteCount.current}`;
-    await addDocument(rawText, label);
+    setIngestError(null);
+    try {
+      await addDocument(rawText, label);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'unknown error';
+      setIngestError(`failed to process "${label}": ${message}`);
+    }
   };
 
   /**
    * Handles file uploads. Each file is ingested separately with its filename as label.
+   * Each file is wrapped in its own try/catch so one failure doesn't abort the rest of
+   * the batch; any failures are collected and reported together once the loop finishes.
    *
    * @param files - Array of files with name and text content
    */
   const handleUploadFiles = async (files: { name: string; text: string }[]) => {
+    setIngestError(null);
+    const failed: string[] = [];
     for (const file of files) {
-      await addDocument(file.text, file.name);
+      try {
+        await addDocument(file.text, file.name);
+      } catch {
+        failed.push(file.name);
+      }
+    }
+    if (failed.length > 0) {
+      setIngestError(`failed to process: ${failed.join(', ')}`);
     }
   };
 
@@ -113,6 +134,7 @@ export default function App() {
     clear();
     setDocuments([]);
     setTurns([]);
+    setIngestError(null);
     pasteCount.current = 0;
   };
 
@@ -130,6 +152,8 @@ export default function App() {
     const question: Question = {
       id: crypto.randomUUID(),
       text: questionText,
+      // Question embedding is not stored in the turn (set to empty) since it's only needed for retrieval,
+      // not for rendering or later replay. This saves memory in long conversations.
       embedding: new Float32Array(0),
       timestamp: Date.now(),
     };
@@ -199,6 +223,7 @@ export default function App() {
           <NotesInput
             disabled={!embeddingDone}
             documents={documents}
+            ingestError={ingestError}
             onProcessPaste={handleProcessPaste}
             onUploadFiles={handleUploadFiles}
           />

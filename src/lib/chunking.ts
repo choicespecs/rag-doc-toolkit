@@ -45,6 +45,7 @@ function lastWords(text: string, count: number): string {
  * @returns Array of trimmed, non-empty paragraphs
  */
 function splitIntoParagraphs(rawText: string): string[] {
+  // Regex /\n\s*\n/ matches: newline, optional whitespace, newline (blank line separator)
   return rawText
     .split(/\n\s*\n/)
     .map((p) => p.trim())
@@ -60,6 +61,10 @@ function splitIntoParagraphs(rawText: string): string[] {
  * @returns Array of trimmed, non-empty sentences
  */
 function splitIntoSentences(paragraph: string): string[] {
+  // Regex: (?<=[.!?]) = lookbehind for sentence-ending punctuation
+  //        \s+ = one or more spaces
+  //        (?=[A-Z0-9"']) = lookahead for capital letter, digit, or quote (start of next sentence)
+  // Preserves sentence endings/beginnings without consuming the lookaround characters.
   return paragraph
     .split(/(?<=[.!?])\s+(?=[A-Z0-9"'])/)
     .map((s) => s.trim())
@@ -125,6 +130,8 @@ function buildUnits(rawText: string): Unit[] {
       wordCount(paragraph) <= MAX_CHUNK_WORDS ? [paragraph] : packSentences(splitIntoSentences(paragraph));
 
     for (const piece of pieces) {
+      // Search for piece starting from cursor to get correct byte offsets; skip if not found
+      // (edge case: reconstructed pieces from sentence packing might not exactly match original text).
       const start = rawText.indexOf(piece, cursor);
       if (start === -1) continue;
       const end = start + piece.length;

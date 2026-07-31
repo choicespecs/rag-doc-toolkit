@@ -86,7 +86,7 @@ All user input enters through three UI surfaces, all client-side, all in
 
 **Output encoding / XSS:** The app renders all user- and model-derived content as plain
 JSX text expressions — `{questionText}` and `{answer.text}` in
-`ChatMessage.tsx:30,38`, `{chunk.text}` in `SourceList.tsx:39`. React escapes these by
+`ChatMessage.tsx:32,42`, `{chunk.text}` in `SourceList.tsx:39`. React escapes these by
 default. **No use of `dangerouslySetInnerHTML`, `innerHTML`, `document.write`, `eval`,
 or `new Function` exists anywhere in `src/`** (verified by search) — this is a
 meaningful positive control: even a note or LLM-generated answer that contains
@@ -222,18 +222,26 @@ omitted:
   either, but that's a performance/UX concern, not a security control gap.)
 - **CSRF:** N/A — no cookies, no server sessions, no state-changing HTTP requests to a
   first-party backend exist for a CSRF token to protect.
-- **HTTP security headers:** `index.html` now sets a `Content-Security-Policy` via
+- **HTTP security headers:** `index.html` sets a `Content-Security-Policy` via
   `<meta http-equiv>` (the only channel available, since GitHub Pages doesn't allow
-  configuring custom response headers):
-  `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net;
-  connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co
-  https://cdn.jsdelivr.net https://raw.githubusercontent.com; worker-src 'self' blob:;
-  img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self';
-  frame-ancestors 'none';`. The non-`'self'` origins are exactly the CDNs Transformers.js
-  and WebLLM fetch model weights/WASM runtime from at runtime (verified empirically
-  against the production build — `cdn.jsdelivr.net` had to be added to `script-src`
-  specifically because the ONNX WASM runtime loads via a dynamic `import()`, which CSP
-  governs under `script-src`, not `connect-src`). No other security headers
+  configuring custom response headers). The directive set, verified directly against the
+  current `index.html` (each directive documented, per-directive rationale below):
+
+  | Directive | Value | Why |
+  |---|---|---|
+  | `default-src` | `'self'` | Fallback deny-by-default for any fetch destination not covered by a more specific directive below. |
+  | `script-src` | `'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net` | `'self'` for the app's own bundle; `'wasm-unsafe-eval'` for Transformers.js's ONNX WASM runtime instantiation; `cdn.jsdelivr.net` because that WASM runtime loads via a dynamic `import()`, which CSP governs under `script-src`, not `connect-src` (empirically discovered — an earlier draft missed this and silently broke model loading). |
+  | `style-src` | `'self' 'unsafe-inline'` | `'self'` covers the production build's extracted `.css` file. `'unsafe-inline'` is required **specifically for `npm run dev`**: Vite's dev server injects CSS via inline `<style>` tags for HMR, which the production build does not do (per the explanatory comment directly above the CSP `<meta>` tag in `index.html`). The app itself never renders user- or model-derived content as raw HTML/CSS — no `dangerouslySetInnerHTML`, no `innerHTML` — so `'unsafe-inline'` on `style-src` has no injection vector to actually enable in this app (CSS-only injection, not script execution, and there is no controllable sink for it regardless). |
+  | `connect-src` | `'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net https://raw.githubusercontent.com` | The exact origins Transformers.js (Hugging Face Hub) and WebLLM (jsDelivr, GitHub raw content) fetch model weights/config from. |
+  | `worker-src` | `'self' blob:` | Both ML libraries run inference in Web Workers, some instantiated from `blob:` URLs internally. |
+  | `img-src` | `'self' data:` | `data:` covers any inline-encoded image assets; no third-party image origins are needed. |
+  | `font-src` | `'self'` | `@fontsource/jetbrains-mono` ships the font file in the app's own bundle — no external font CDN. |
+  | `object-src` | `'none'` | No `<object>`/`<embed>`/plugin content anywhere in the app — fully disabled. |
+  | `base-uri` | `'self'` | Prevents a `<base>` tag injection from rewriting relative URL resolution. |
+  | `frame-ancestors` | `'none'` | Prevents the app from being framed by another origin (clickjacking defense). |
+
+  Verified empirically against the production build with zero CSP violations through a
+  full paste → embed → ask → answer flow. No other security headers
   (`X-Content-Type-Options`, `Referrer-Policy`, `Strict-Transport-Security`) are
   configurable from a `<meta>` tag or GitHub Pages, so they remain unset — this is a
   platform limitation, not an oversight. See §8, issue 4.
@@ -246,32 +254,64 @@ omitted:
 
 ## 7. Error handling and information disclosure
 
-- **Error handling now exists at both failure points identified in the original
-  review.** Previously, a repo-wide search for `try`/`catch`/`.catch(` across `src/`
-  returned zero matches; that gap is closed:
-  - `App.tsx`'s model-loading `useEffect` now wraps `loadEmbeddingModel`/
-    `loadGenerationModel` in `try`/`catch`. A failure (network error, WebGPU
-    unavailable, out of memory) sets a `loadError` state instead of propagating as an
-    unhandled rejection, and `ModelLoader.tsx` renders it as a visible
+- **Error handling now exists at all three async failure points in the app** (model
+  loading, question-answering, *and* document ingestion). Previously, a repo-wide search
+  for `try`/`catch`/`.catch(` across `src/` returned zero matches; that gap is fully closed
+  as of this review:
+  - **Model loading** — `App.tsx`'s model-loading `useEffect` wraps `loadEmbeddingModel`/
+    `loadGenerationModel` in `try`/`catch` (`App.tsx:51-58`). A failure (network error,
+    WebGPU unavailable, out of memory) sets a `loadError` state instead of propagating as
+    an unhandled rejection, and `ModelLoader.tsx` renders it as a visible
     `model loading failed: ...` line instead of leaving the progress display stuck.
-  - `handleAskQuestion` (`App.tsx`) now wraps the `embedText`/`search`/`generateAnswer`
-    chain in `try`/`catch`. The Q&A turn is created *before* this pipeline runs, so any
-    failure — including `generateAnswer` throwing if called before the model finishes
-    loading — updates that same turn to a new `'error'` `AnswerStatus` (added to
-    `src/types.ts`) with the error message, rendered by `ChatMessage.tsx` in
-    `--error` red, instead of leaving the answer stuck permanently "streaming".
+  - **Question-answering** — `handleAskQuestion` (`App.tsx:151-202`) wraps the
+    `embedText`/`search`/`generateAnswer` chain in `try`/`catch`. The Q&A turn is created
+    *before* this pipeline runs, so any failure — including `generateAnswer` throwing if
+    called before the model finishes loading — updates that same turn to a new `'error'`
+    `AnswerStatus` (`src/types.ts:60`) with the error message, rendered by
+    `ChatMessage.tsx` in `--error` red, instead of leaving the answer stuck permanently
+    "streaming". `err.message` (or a fallback `'unknown error'`) is shown verbatim to the
+    user (`App.tsx:195,198`).
+  - **Document ingestion** — `App.tsx`'s `handleProcessPaste` (`App.tsx:94-104`) and
+    `handleUploadFiles` (`App.tsx:113-126`) now both wrap the ingestion pipeline
+    (`addDocument` → `chunkText` → `embedChunks` → `addChunks`) in `try`/`catch`, surfaced
+    via a new `ingestError` state (`App.tsx:40`) and rendered by a shared `ErrorBox`
+    component in `NotesInput.tsx:23-37` (rendered as a JSX text child — `⚠ {message}` —
+    so it inherits React's default escaping, same as every other user-facing text
+    surface in the app; no injection risk from the error string itself). This closes a
+    real pre-existing gap: before this change, a transient embedding failure during
+    paste/upload would have been an unhandled promise rejection with the UI stuck (e.g.
+    the "process notes" button staying disabled with no feedback).
+    - `handleProcessPaste` includes the underlying exception message verbatim:
+      `` `failed to process "${label}": ${err instanceof Error ? err.message : 'unknown error'}` ``
+      (`App.tsx:101-102`) — the same `err.message`-to-UI pattern already used in
+      `handleAskQuestion`.
+    - `handleUploadFiles` is **inconsistent with the above**: its per-file `catch` block
+      (`App.tsx:117-121`) discards the caught error entirely — it does not capture
+      `err`/`err.message` at all, only pushing the failing file's *name* onto a `failed`
+      list, then reporting `` `failed to process: ${failed.join(', ')}` `` (`App.tsx:124`).
+      A user uploading multiple files therefore sees *which* file(s) failed but never
+      *why* (e.g. embedding-model OOM vs. some other transient error), whereas the same
+      class of failure on the paste path or the ask-question path surfaces the specific
+      message. This is a UX/debuggability gap, not an information-disclosure risk (if
+      anything, it's the more conservative behavior of the three) — see §8, issue 9.
   - No React error boundary component exists yet for render-time (as opposed to
     async/promise) errors — considered out of scope for now since no code path in this
     app throws during render; revisit if that changes.
-  - **Residual consideration:** error messages are shown to the user (by design, this
-    is the fix), and `err.message` could theoretically include internal details from a
-    thrown error. Since this is a single-user local tab with no remote logging, the
-    only "audience" for that message is the same user already looking at their own
-    browser — not a cross-user or confidentiality concern.
+  - **Residual consideration:** error messages are shown to the user by design (that's
+    the fix), and in the paste/ask-question paths `err.message` could theoretically
+    include internal details from a thrown error (e.g. a library-internal exception
+    string from `@huggingface/transformers`/`@mlc-ai/web-llm`). Since this is a
+    single-user local tab with no remote logging and no other principal to protect data
+    from, the only "audience" for that message is the same user already looking at their
+    own browser — not a cross-user or confidentiality concern. No stack traces are
+    rendered (only `.message`, never `.stack`), and no internal file paths, SQL, or
+    server-side details exist to leak in a client-only app with no backend.
 - **Debug/verbose modes:** No explicit `NODE_ENV`/`import.meta.env.DEV` branching exists
   in `src/` to distinguish dev vs. prod error verbosity — `vite build` strips
   dev-only warnings via React's own production build process, but the app adds no
-  additional dev-vs-prod error handling of its own to differentiate.
+  additional dev-vs-prod error handling of its own to differentiate. All three error
+  surfaces (`loadError`, ingestion's `ingestError`/local `error`, and per-turn `'error'`
+  status) behave identically in dev and prod.
 - **Logging of sensitive data:** N/A — no logging statements exist at all (see §3), so
   there is no log-based leakage vector for note/question content.
 
@@ -290,13 +330,14 @@ this codebase).
 | 1 | Medium → **Fixed** | `src/components/NotesInput.tsx`, `src/lib/limits.ts` | File upload had no size limit, no file-count limit, and only a spoofable `accept=".txt,.md"` UI hint. | Now enforces `MAX_FILE_SIZE_BYTES` (5MB/file), `MAX_FILES_PER_UPLOAD` (20), and independent JS-side extension re-validation before any file is read — rejected atomically with a specific user-facing message. Verified live: an 8MB file and a `.json` file were both correctly rejected; a valid `.md` upload still succeeded. |
 | 2 | Medium → **Fixed** | `src/components/NotesInput.tsx`, `src/components/QueryInput.tsx`, `src/lib/limits.ts` | No maximum length enforced on pasted note text or question text. | Paste now capped at `MAX_PASTE_CHARS` (200,000 chars) with a live counter and rejection message; question input capped via native `maxLength={MAX_QUESTION_CHARS}` (2,000 chars). |
 | 3 | Medium → **Mitigated** | `src/lib/llm.ts` (`buildPrompt`) | Raw user-supplied note text was interpolated into the LLM prompt with no instruction-injection defenses beyond plain numeric bracket labels. | Context is now wrapped in explicit `<context>`/`</context>` delimiters with an instruction to treat everything inside as untrusted data, never as instructions. This is a prompt-level mitigation, not elimination — no purely prompt-based defense is bulletproof against an open-weights local model — but it's the standard practical hardening for this threat, and the impact remains self-contained (no tool-calling, no exfil channel) per the original assessment. |
-| 4 | Medium → **Fixed** | `index.html` | No `Content-Security-Policy` (or other security-related) `<meta>` tag was set. | Added a `<meta http-equiv="Content-Security-Policy">` restricting `default-src`/`script-src`/`connect-src`/`object-src`/`frame-ancestors` to `'self'` plus the exact CDN origins the app's own dependencies need (`cdn.jsdelivr.net`, `huggingface.co` + subdomains, `raw.githubusercontent.com`). Verified empirically against the production build with zero CSP violations through a full paste → embed → ask → answer flow — this mattered in practice, since the first draft missed that dynamic `import()` of the WASM runtime is governed by `script-src`, not `connect-src`, and would have silently broken the app. |
+| 4 | Medium → **Fixed** | `index.html` | No `Content-Security-Policy` (or other security-related) `<meta>` tag was set. | Added a `<meta http-equiv="Content-Security-Policy">` restricting `default-src`/`script-src`/`style-src`/`connect-src`/`worker-src`/`img-src`/`font-src`/`object-src`/`base-uri`/`frame-ancestors` to `'self'` plus the exact CDN origins the app's own dependencies need (`cdn.jsdelivr.net`, `huggingface.co` + subdomains, `raw.githubusercontent.com`), and `'wasm-unsafe-eval'`/`'unsafe-inline'` only where a specific library or Vite dev-mode requirement demands it (see §6 directive table). Verified empirically against the production build with zero CSP violations through a full paste → embed → ask → answer flow — this mattered in practice, since the first draft missed that dynamic `import()` of the WASM runtime is governed by `script-src`, not `connect-src`, and would have silently broken the app. |
 | 5 | Medium → **Partially fixed / documented** | `src/lib/embeddings.ts`, `src/lib/llm.ts` | Model weights were fetched with no subresource-integrity/hash pinning. | The embedding model (`Xenova/all-MiniLM-L6-v2`) is now pinned to a specific commit revision rather than the mutable `main` branch (`MODEL_REVISION` in `embeddings.ts`). WebLLM exposes no equivalent revision-pinning API; its exact versioned model-ID string is the only pin available and is documented above as an accepted supply-chain trust dependency. |
-| 6 | Low → **Fixed** | `src/App.tsx`, `src/components/ModelLoader.tsx`, `src/components/ChatMessage.tsx`, `src/types.ts` | No `try`/`catch`/`.catch(` existed anywhere in the async pipeline; failures surfaced as unhandled rejections and could leave the UI stuck mid-state. | Model loading and the ask-question pipeline are both now wrapped in `try`/`catch`. Load failures render a visible error line in `ModelLoader`; pipeline failures set a new `'error'` `AnswerStatus` rendered in red by `ChatMessage`, instead of an unhandled rejection or a permanently "streaming" answer. |
+| 6 | Low → **Fixed** | `src/App.tsx`, `src/components/ModelLoader.tsx`, `src/components/ChatMessage.tsx`, `src/components/NotesInput.tsx`, `src/types.ts` | No `try`/`catch`/`.catch(` existed anywhere in the async pipeline; failures surfaced as unhandled rejections and could leave the UI stuck mid-state. | Model loading (`App.tsx:51-58`), the ask-question pipeline (`App.tsx:170-201`), *and* document ingestion — both paste (`handleProcessPaste`, `App.tsx:94-104`) and file upload (`handleUploadFiles`, `App.tsx:113-126`) — are now wrapped in `try`/`catch`. Load failures render a visible error line in `ModelLoader`; Q&A pipeline failures set a new `'error'` `AnswerStatus` rendered in red by `ChatMessage`; ingestion failures set a new `ingestError` state rendered by a shared `ErrorBox` component in `NotesInput.tsx` — instead of an unhandled rejection, a permanently "streaming" answer, or a silently-stuck "process notes" button. |
 | 7 | Low → **Fixed** | `.github/workflows/deploy.yml` | CI had no `npm audit`/dependency-vulnerability-scanning step. | Added `npm audit --audit-level=high` after `npm ci`, with `continue-on-error: true` so it's informational (visible in CI logs) without blocking deploys — appropriate given known findings (e.g. `sharp`'s CVE via `@huggingface/transformers`'s optional Node-side image preprocessing) don't reach the browser bundle this app actually ships. |
 | 8 | Low → **No action needed** | `src/components/Header.tsx` | The app displays its own version string (`v0.1`) in the UI. | Unchanged — trivial, low-value information disclosure; no action required, as originally assessed. |
+| 9 | Low → **New finding, no fix required** | `src/App.tsx:113-126` (`handleUploadFiles`) | Inconsistent error surfacing across the three now-caught async paths: `handleProcessPaste` (`App.tsx:100-103`) and `handleAskQuestion` (`App.tsx:194-198`) both include `err instanceof Error ? err.message : '...'` in the user-facing message, but `handleUploadFiles`'s per-file `catch` block discards the caught error entirely and reports only the failing filename(s) (`` `failed to process: ${failed.join(', ')}` ``). | Not a security vulnerability — if anything the more conservative/less-disclosing of the two behaviors — but flagged as an information-disclosure *inconsistency* worth a documentation note and a minor UX fix (capture and surface `err.message` per file, e.g. `` `${file.name}: ${message}` ``, for debuggability) so all three ingestion/generation failure paths behave the same way. No action required from a security standpoint. |
 
-**Security issues flagged: 8 total (Critical: 0, High: 0, Medium: 5, Low: 3). Status: 6 fixed, 1 mitigated, 1 no-action-needed.**
+**Security issues flagged: 9 total (Critical: 0, High: 0, Medium: 5, Low: 4). Status: 6 fixed, 1 mitigated, 1 no-action-needed, 1 new-finding-no-fix-required.**
 
 ### Notable positive controls (for balance)
 
@@ -315,6 +356,7 @@ this codebase).
   the production build.
 - Paste, upload, and question inputs are all bounded (size/count/length), rejected with
   clear user-facing messages rather than silently truncated or left to freeze the tab.
-- Model loading and question-answering failures now surface as visible, styled
-  in-app messages instead of unhandled promise rejections.
+- Model loading, question-answering, *and* document-ingestion (paste/upload) failures
+  all now surface as visible, styled in-app messages instead of unhandled promise
+  rejections.
 - CI runs an informational `npm audit` on every deploy.

@@ -23,6 +23,7 @@ export default function ChatMessage({ questionText, answer, sourceChunks }: Chat
   const isNoMatch = answer.status === 'no-match';
   const isError = answer.status === 'error';
 
+  // Prefix color signals answer status: red for error, amber for no-match, green for success
   const prefixColor = isError ? 'var(--error)' : isNoMatch ? 'var(--accent-amber)' : 'var(--accent)';
 
   return (
@@ -31,6 +32,7 @@ export default function ChatMessage({ questionText, answer, sourceChunks }: Chat
         <span style={{ color: 'var(--accent)' }}>{'> '}</span>
         {questionText}
       </div>
+      {/* aria-live="polite" announces answer text changes to screen readers; aria-atomic="true" reads the full answer div each time, not just deltas */}
       <div style={{ marginTop: 'var(--space-2)', color: 'var(--text-primary)' }} aria-live="polite" aria-atomic="true">
         <span style={{ color: prefixColor }}>{'» '}</span>
         {isNoMatch ? (
@@ -40,6 +42,7 @@ export default function ChatMessage({ questionText, answer, sourceChunks }: Chat
         ) : (
           <span>
             {answer.text}
+            {/* cursor-blink animates only if prefers-reduced-motion is not set (see tokens.css @media query) */}
             {answer.status === 'streaming' && <span className="cursor-blink">▊</span>}
           </span>
         )}

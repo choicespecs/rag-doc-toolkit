@@ -6,16 +6,44 @@ import { ALLOWED_FILE_EXTENSIONS, MAX_FILES_PER_UPLOAD, MAX_FILE_SIZE_BYTES, MAX
  * Props for NotesInput component.
  * @property disabled - Whether input controls are disabled (while models are loading)
  * @property documents - List of currently ingested documents
+ * @property ingestError - Error from a failed ingestion pipeline call (embedding, etc.),
+ *   as opposed to `error` below which is local input validation before submission
  * @property onProcessPaste - Callback when user submits pasted text
  * @property onUploadFiles - Callback when user selects files to upload
  */
 interface NotesInputProps {
   disabled: boolean;
   documents: DocumentSummary[];
+  ingestError: string | null;
   onProcessPaste: (rawText: string) => void;
   onUploadFiles: (files: { name: string; text: string }[]) => void;
 }
 
+/** Shared styling for both local-validation and pipeline-ingestion error messages. */
+function ErrorBox({ message }: { message: string }) {
+  return (
+    <div
+      style={{
+        marginBottom: 'var(--space-4)',
+        padding: 'var(--space-3)',
+        border: '1px solid var(--error)',
+        color: 'var(--error)',
+        fontSize: 'var(--text-sm)',
+      }}
+    >
+      ⚠ {message}
+    </div>
+  );
+}
+
+/**
+ * Validates file count, extension, and size against limits defined in lib/limits.ts.
+ * Prevents uploading too many files, unsupported formats, or oversized files that could
+ * freeze the embedding pipeline.
+ *
+ * @param files - Files to validate
+ * @returns Error message string if validation fails, null if all files pass
+ */
 function validateFiles(files: File[]): string | null {
   if (files.length > MAX_FILES_PER_UPLOAD) {
     return `too many files — max ${MAX_FILES_PER_UPLOAD} per upload`;
@@ -37,7 +65,7 @@ function validateFiles(files: File[]): string | null {
  * Provides: a document list, a file upload button, and a textarea for pasting notes.
  * All input is disabled until models finish loading.
  */
-export default function NotesInput({ disabled, documents, onProcessPaste, onUploadFiles }: NotesInputProps) {
+export default function NotesInput({ disabled, documents, ingestError, onProcessPaste, onUploadFiles }: NotesInputProps) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -101,24 +129,14 @@ export default function NotesInput({ disabled, documents, onProcessPaste, onUplo
         </div>
       )}
 
-      {error && (
-        <div
-          style={{
-            marginBottom: 'var(--space-4)',
-            padding: 'var(--space-3)',
-            border: '1px solid var(--error)',
-            color: 'var(--error)',
-            fontSize: 'var(--text-sm)',
-          }}
-        >
-          ⚠ {error}
-        </div>
-      )}
+      {error && <ErrorBox message={error} />}
+      {ingestError && <ErrorBox message={ingestError} />}
 
       <div style={{ marginBottom: 'var(--space-6)' }}>
         <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', marginBottom: 'var(--space-2)' }}>
           ▸ upload files
         </div>
+        {/* File selection auto-processes immediately upon selection, unlike paste which requires an explicit button click */}
         <button type="button" disabled={disabled} onClick={() => fileInputRef.current?.click()} style={{ width: '100%' }}>
           choose files ›
         </button>
@@ -150,6 +168,7 @@ export default function NotesInput({ disabled, documents, onProcessPaste, onUplo
         <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-dim)', marginTop: 'var(--space-2)' }}>
           {text.length.toLocaleString()} / {MAX_PASTE_CHARS.toLocaleString()} characters
         </div>
+        {/* Explicit button required for paste (unlike file upload) so user can verify content before ingesting */}
         <button
           type="button"
           disabled={disabled || !text.trim()}

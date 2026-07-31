@@ -41,6 +41,7 @@ export function addChunks(chunks: Chunk[]): void {
  */
 export function search(questionEmbedding: Float32Array, k: number = DEFAULT_K): ScoredChunk[] {
   return store
+    // All chunks in store have embeddings because addChunks() filters out chunks without embeddings.
     .map((chunk) => ({ chunk, score: dot(questionEmbedding, chunk.embedding!) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, k);
@@ -51,7 +52,11 @@ export function clear(): void {
   store = [];
 }
 
-/** Resolves chunk ids (e.g. an Answer's sourceChunkIds) back to full chunks, preserving order. */
+/**
+ * Resolves chunk ids (e.g. an Answer's sourceChunkIds) back to full chunks, preserving order.
+ * Silently skips any ids that don't match a stored chunk (stale references).
+ */
 export function getChunks(ids: string[]): Chunk[] {
+  // Type guard filters undefined (not found) and narrows type from (Chunk | undefined)[] to Chunk[].
   return ids.map((id) => store.find((c) => c.id === id)).filter((c): c is Chunk => c !== undefined);
 }
