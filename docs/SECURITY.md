@@ -20,16 +20,16 @@ flowchart TB
         UI --> Pipeline --> Mem
     end
 
-    User["User"] -->|paste text / upload .txt,.md / type question| UI
-    UI -->|render answer.text, chunk.text as JSX text nodes\n(React auto-escapes — no dangerouslySetInnerHTML)| User
+    User["User"] -->|"paste text / upload .txt,.md / type question"| UI
+    UI -->|"render answer.text, chunk.text as JSX text nodes\n(React auto-escapes — no dangerouslySetInnerHTML)"| User
 
     subgraph External["External hosts — fetched over HTTPS at runtime"]
         HFHub["Hugging Face Hub CDN\nXenova/all-MiniLM-L6-v2 weights"]
         MLCCDN["MLC-AI CDN\nLlama-3.2-1B-Instruct-q4f16_1 weights"]
     end
 
-    Pipeline -.->|model weight download, cached by\nlibrary internals (Cache Storage/IndexedDB)| HFHub
-    Pipeline -.->|model weight download, cached by\nlibrary internals (Cache Storage/IndexedDB)| MLCCDN
+    Pipeline -.->|"model weight download, cached by\nlibrary internals (Cache Storage/IndexedDB)"| HFHub
+    Pipeline -.->|"model weight download, cached by\nlibrary internals (Cache Storage/IndexedDB)"| MLCCDN
 
     style External fill:#3a1f1f,stroke:#a33
     style Browser fill:#1f2a1f,stroke:#3a3
