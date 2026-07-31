@@ -2,10 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { generateAnswer, RELEVANCE_THRESHOLD } from '../../src/lib/llm';
 import type { Chunk, ScoredChunk } from '../../src/types';
 
+/**
+ * Creates a ScoredChunk with a given similarity score for testing.
+ * Uses a stub chunk for simplicity.
+ *
+ * @param score - Cosine similarity score to assign
+ * @returns ScoredChunk with the given score
+ */
 function scored(score: number): ScoredChunk {
   const chunk: Chunk = {
     id: 'c1',
     noteId: 'n1',
+    sourceLabel: 'test',
     text: 'some note text',
     embedding: new Float32Array([1]),
     startOffset: 0,

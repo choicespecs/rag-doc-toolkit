@@ -1,20 +1,45 @@
-export interface Note {
+/**
+ * Metadata summary for a document (note or uploaded file) in the sidebar.
+ *
+ * @property id - Unique identifier (UUID)
+ * @property label - Display name (filename or "pasted note #")
+ * @property chunkCount - Number of chunks this document was split into
+ */
+export interface DocumentSummary {
   id: string;
-  rawText: string;
-  sourceType: 'paste' | 'upload';
-  fileName?: string;
-  createdAt: number;
+  label: string;
+  chunkCount: number;
 }
 
+/**
+ * A text chunk extracted from a document, with optional embedding for retrieval.
+ *
+ * @property id - Unique identifier (UUID)
+ * @property noteId - Parent document UUID this chunk belongs to
+ * @property sourceLabel - Display label from the parent document (filename, etc.)
+ * @property text - Chunk text content, possibly with overlap prefix from adjacent chunks
+ * @property embedding - L2-normalized feature vector for semantic search (optional until embedded)
+ * @property startOffset - Byte offset in original document where this chunk's primary content starts
+ * @property endOffset - Byte offset in original document where this chunk's primary content ends
+ */
 export interface Chunk {
   id: string;
   noteId: string;
+  sourceLabel: string;
   text: string;
   embedding?: Float32Array;
   startOffset: number;
   endOffset: number;
 }
 
+/**
+ * A user question with its embedded representation.
+ *
+ * @property id - Unique identifier (UUID)
+ * @property text - The question text as typed by the user
+ * @property embedding - L2-normalized feature vector for semantic search
+ * @property timestamp - Unix milliseconds when the question was asked
+ */
 export interface Question {
   id: string;
   text: string;
@@ -22,8 +47,24 @@ export interface Question {
   timestamp: number;
 }
 
-export type AnswerStatus = 'streaming' | 'answered' | 'no-match';
+/**
+ * Answer generation status.
+ * - 'streaming': answer is being generated, tokens arriving
+ * - 'answered': generation complete, answer grounded in sources
+ * - 'no-match': retrieval confidence too low, honest refusal
+ * - 'error': the pipeline (embedding/retrieval/generation) threw; `text` holds the message
+ */
+export type AnswerStatus = 'streaming' | 'answered' | 'no-match' | 'error';
 
+/**
+ * An AI-generated answer to a user question.
+ *
+ * @property id - Unique identifier (UUID)
+ * @property questionId - ID of the question this answers
+ * @property status - Answer status (streaming, answered, no-match, or error)
+ * @property text - Answer text content (empty if no-match; error message if error)
+ * @property sourceChunkIds - IDs of chunks that supported the answer (empty if no-match/error)
+ */
 export interface Answer {
   id: string;
   questionId: string;
@@ -32,6 +73,12 @@ export interface Answer {
   sourceChunkIds: string[];
 }
 
+/**
+ * A chunk paired with its similarity score to a query embedding.
+ *
+ * @property chunk - The chunk object
+ * @property score - Cosine similarity score (0–1 for normalized embeddings, higher is better)
+ */
 export interface ScoredChunk {
   chunk: Chunk;
   score: number;

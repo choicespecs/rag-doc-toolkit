@@ -2,10 +2,18 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { addChunks, clear, search } from '../../src/lib/vectorStore';
 import type { Chunk } from '../../src/types';
 
+/**
+ * Creates a test chunk with a given ID and embedding vector.
+ *
+ * @param id - Unique identifier for the chunk
+ * @param embedding - Embedding values as a number array
+ * @returns Chunk object suitable for testing
+ */
 function chunk(id: string, embedding: number[]): Chunk {
   return {
     id,
     noteId: 'note-1',
+    sourceLabel: 'test',
     text: `chunk ${id}`,
     embedding: new Float32Array(embedding),
     startOffset: 0,
@@ -38,7 +46,7 @@ describe('vectorStore', () => {
   });
 
   it('skips chunks with no embedding', () => {
-    addChunks([{ id: 'no-embed', noteId: 'note-1', text: 'x', startOffset: 0, endOffset: 0 }]);
+    addChunks([{ id: 'no-embed', noteId: 'note-1', sourceLabel: 'test', text: 'x', startOffset: 0, endOffset: 0 }]);
     expect(search(new Float32Array([1, 0]))).toHaveLength(0);
   });
 

@@ -53,3 +53,16 @@ Full design rationale, data model, and task breakdown live in `specs/001-notes-q
 - [`specs/001-notes-qa/research.md`](specs/001-notes-qa/research.md) — key decisions and tuning notes
 - [`specs/001-notes-qa/design.md`](specs/001-notes-qa/design.md) — UI design spec ("Terminal Focus")
 - [`.specify/memory/constitution.md`](.specify/memory/constitution.md) — project principles
+
+## Architecture & Documentation
+
+The rag-doc-toolkit is a client-side React application that implements a complete retrieval-augmented generation (RAG) pipeline entirely in the browser. The system is organized into four layers: a React UI component layer (`src/components`), a core RAG pipeline (`src/lib`) that handles text chunking, embedding, vector similarity search, and LLM-based answer generation, shared TypeScript types (`src/types.ts`), and styling (`src/styles`). All embedding and language models run locally via [Transformers.js](https://github.com/huggingface/transformers.js) and [WebLLM](https://github.com/mlc-ai/web-llm), with no backend API calls or external dependencies at runtime.
+
+### Documentation
+
+- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — System overview, component breakdown, tech stack, directory structure, configuration, and external integrations.
+- **[docs/FLOW.md](docs/FLOW.md)** — Data flow diagrams, request lifecycles, state management, async flows, and error propagation patterns.
+- **[docs/DESIGN.md](docs/DESIGN.md)** — Architectural decisions, recurring patterns, constraint-driven choices, and technical debt.
+- **[docs/SECURITY.md](docs/SECURITY.md)** — Authentication/authorization scope, input validation audit, secrets management, and identified security issues.
+
+Source files use TypeScript with JSDoc/TSDoc comments on functions, components, and types. Inline comments are added selectively to non-obvious logic and algorithmic complexity.

@@ -1,3 +1,7 @@
+/**
+ * Application header with title and version.
+ * Displays app name and version number.
+ */
 export default function Header() {
   return (
     <header

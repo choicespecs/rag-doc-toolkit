@@ -1,3 +1,9 @@
+/**
+ * Design tokens: semantic CSS custom properties for colors, typography, spacing, and motion.
+ * Dark theme with GitHub Primer-inspired palette. All tokens use var() references;
+ * no hardcoded colors or sizes in component styles.
+ */
+
 :root {
   /* Color */
   --bg: #0d1117;

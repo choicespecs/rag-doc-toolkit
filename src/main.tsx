@@ -1,3 +1,9 @@
+/**
+ * Application entry point.
+ * Initializes React with StrictMode and mounts the App component to the DOM.
+ * Imports design tokens and monospace fonts.
+ */
+
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/jetbrains-mono/400.css';

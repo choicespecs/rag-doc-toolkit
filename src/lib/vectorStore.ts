@@ -4,6 +4,14 @@ const DEFAULT_K = 4;
 
 let store: Chunk[] = [];
 
+/**
+ * Computes the dot product of two vectors.
+ * Since embeddings are L2-normalized, dot product equals cosine similarity.
+ *
+ * @param a - First vector
+ * @param b - Second vector
+ * @returns Dot product (cosine similarity for normalized vectors)
+ */
 function dot(a: Float32Array, b: Float32Array): number {
   let sum = 0;
   for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
@@ -16,9 +24,13 @@ export function addChunks(chunks: Chunk[]): void {
 }
 
 /**
- * Returns the top-k chunks by cosine similarity to the question embedding, descending.
- * Embeddings from embedText() are already normalized, so a dot product is equivalent
- * to cosine similarity here.
+ * Performs a linear search over all indexed chunks, returning the top-k by similarity.
+ * Returns chunks sorted by cosine similarity in descending order.
+ * Embeddings from embedText() are pre-normalized, so dot product is equivalent to cosine similarity.
+ *
+ * @param questionEmbedding - L2-normalized question embedding
+ * @param k - Number of top results to return. Defaults to DEFAULT_K (4)
+ * @returns Array of ScoredChunk objects sorted by score descending
  */
 export function search(questionEmbedding: Float32Array, k: number = DEFAULT_K): ScoredChunk[] {
   return store
@@ -27,7 +39,7 @@ export function search(questionEmbedding: Float32Array, k: number = DEFAULT_K): 
     .slice(0, k);
 }
 
-/** Clears the store — called whenever notes are replaced for a new session/paste. */
+/** Empties the store. */
 export function clear(): void {
   store = [];
 }

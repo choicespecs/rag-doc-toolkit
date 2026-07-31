@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { chunkText } from '../../src/lib/chunking';
 
+/**
+ * Generates n space-separated dummy words for testing.
+ * Each word is labeled (e.g., "word0", "word1", or "a0", "a1" if label='a').
+ *
+ * @param n - Number of words to generate
+ * @param label - Prefix for each word (default "word")
+ * @returns String of n space-separated dummy words
+ */
 function words(n: number, label = 'word'): string {
   return Array.from({ length: n }, (_, i) => `${label}${i}`).join(' ');
 }
